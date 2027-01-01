@@ -12,7 +12,7 @@
 // At total n = 100 we also run Method 1 assuming the rule p < .10 in every row (10,000 resamples),
 // to show what happens when the assumed rule is not the rule that was used.
 // The rows "p < .10" and ".05 < p < .10" reuse the selected networks and seeds of revision.cjs,
-// so their counts equal those of the seeded rerun in tables23.csv.
+// so their counts equal those in tables23.csv.
 const R = require('./revision.cjs');
 const { A, ref, p0, low, hi, sizes } = R;
 const z90 = 1.2815515655446004; // two-sided p < .20
