@@ -3,12 +3,10 @@
 // To run a single cell use e.g. node revision.cjs 011 (null, band, total n=50).
 // Setting IDs: hypothesis (0=null,1=alternative), rule (0=lt,1=band),
 // size index (0 through 4 for n=30,50,100,150,200).
-// Use node revision.cjs re for heterogeneity alone or node revision.cjs test for checks.
+// Use node revision.cjs test for checks. Table 10 (random effects) is produced by random_effects.cjs.
 // Each result for Tables 2/3 is reported as rejection counts out of 5000.
-// Table 10 counts in order: denominator, Method 1, Method 2, trial alone, unadjusted.
-// Per tau: null then alternative; within each, known lt, known band, REML lt, REML band.
 // xoshiro128** with 32-bit mixing for independent simulation blocks.
-// Gaussian study: separate 32-bit counter-based generator, common draws across estimators.
+// Gaussian study (random_effects.cjs): separate 32-bit counter-based generator.
 const csv=require("node:fs").readFileSync("data/BRD_Arm_Network.csv","utf8");
 // Input: companion repository data/BRD_Arm_Network.csv
 function design(csv){
@@ -155,7 +153,7 @@ function inner(alt,band,j,inputs,start=0,end=inputs.length){
  }
  return {alt,band,j,start,end,rej,nmin,nmax,nkept}
 }
-// Gaussian random-effects indirect comparison. Known and REML plug-in.
+// Normal-model tools shared with random_effects.cjs (Table 10) and selection_rules.cjs (Table 11).
 function Phi(x){
  let z=Math.abs(x),t=1/(1+0.2316419*z),p=.3989422804014327*Math.exp(-z*z/2)*t*(.319381530+t*(-.356563782+t*(1.781477937+t*(-1.821255978+t*1.330274429))));
  return x<0?p:1-p
@@ -164,7 +162,6 @@ function tail(c,z,w){let m=z*Math.sqrt(w),s=Math.sqrt(1-w);return Phi((m-c)/s)+P
 function integrate(a,b,f,N=512){let s=0;for(let i=0;i<=N;i++)s+=(i==0||i==N?1:i%2?4:2)*f(a+i*(b-a)/N);return s*(b-a)/(3*N)}
 function root(f){let a=0,b=6;for(let j=0;j<40;j++){let m=(a+b)/2;if(f(m)>0)a=m;else b=m}return (a+b)/2}
 const phi=z=>Math.exp(-z*z/2)/Math.sqrt(2*Math.PI);
-function critical(w,band){return root(c=>integrate(low,band?hi:9,z=>phi(z)*tail(c,z,w))-(band?.025:.05)*.05)}
 function sequential(n){let w=413/(413+n),a=root(x=>Phi(-x)-2*Phi(-2.24140273/Math.sqrt(w))),b=root(c=>2*Phi(-a)+2*integrate(0,a,z=>phi(z)*tail(c,z,w))-.05);return [a,b]}
 function normal(){return Math.sqrt(-2*Math.log(1-u()))*Math.cos(2*Math.PI*u())}
 // Whiten the arm logits and project out study and treatment effects.
@@ -201,40 +198,6 @@ function spectral(){
  }
  return {lam,model}
 }
-function randomNetwork(tau,N=100000){
- seed=2046815+Math.round(tau*100)*12345;
- let {lam,model}=spectral(),m=lam.length,t=tau*tau,trueFit=model(t),sd=lam.map(l=>Math.sqrt(1+l*t)),nu=.16;
- let grid=[];
- function point(i){
-  if(grid[i])return grid[i];let v=(i/100)**2,{g,v:vo}=model(v),vn=nu+v,w=vn/(vo+vn);
-  let weights=Float64Array.from(lam,l=>1/(1+v*l)),ld=lam.reduce((s,l)=>s+Math.log1p(v*l),0);
-  return grid[i]={g,vo,vn,w,weights,ld,crit:[critical(w,0),critical(w,1)]}
- }
- for(let i=0;i<=80;i++)point(i);
- let rows=Array.from({length:8},()=>[0,0,0,0,0]),r=F(m),q=F(m),sum=0,largest=0;
- for(let rep=0;rep<N;rep++){
-  let y=Math.sqrt(trueFit.v)*normal(),nw=Math.sqrt(nu+t)*normal();
-  for(let i=0;i<m;i++){r[i]=sd[i]*normal();q[i]=r[i]*r[i];y+=trueFit.g[i]*r[i]}
-  let best=Infinity,idx=0;
-  for(let j=0;j<=80||idx==j-1;j++){
-   let p=point(j),l=p.ld;for(let i=0;i<m;i++)l+=q[i]*p.weights[i];
-   if(l<best){best=l;idx=j}
-  }
-  sum+=idx;largest=Math.max(largest,idx);
-  for(let est=0;est<=1;est++){
-   let p=point(est?idx:Math.round(tau*100)),old=y;
-   for(let i=0;i<m;i++)old-=p.g[i]*r[i];
-   for(let alt=0;alt<=1;alt++){
-    let d=alt?-.8:0,z=(old+d)/Math.sqrt(p.vo),a=Math.abs(z);if(a<=low)continue;
-    let zn=(nw+d)/Math.sqrt(p.vn),stat=Math.abs(Math.sqrt(p.w)*z+Math.sqrt(1-p.w)*zn);
-    for(let b=0;b<=1;b++){if(b&&a>=hi)continue;
-     let row=rows[4*alt+2*est+b];row[0]++;row[1]+=stat>p.crit[b];row[2]+=tail(stat,z,p.w)<.05;row[3]+=Math.abs(zn)>hi;row[4]+=stat>hi
-    }
-   }
-  }
- }
- return {tau,N,meanTau:sum/(100*N),maxTau:largest/100,rows}
-}
 function runCell(a,b,j,sets,N=5000){
  let {res,inputs,err}=study(a,b,j,sets);
  if(err>1e-9)throw Error('GLS update mismatch');
@@ -255,10 +218,6 @@ function main(arg,print){
   print({estimate:ref.y,variance:ref.v,p0,e,boundaries30:sequential(30)});
   print(runCell(0,1,0,outer(0,1,2).sets,2));return
  }
- if(!arg||arg==='re'){
-  for(let tau of [.2,.4])print(randomNetwork(tau));
-  if(arg)return
- }
  if(arg&&!/^[01][01][0-4]$/.test(arg))throw Error('invalid cell ID');
  for(let a of [0,1])for(let b of [0,1]){
   if(arg&&!arg.startsWith(''+a+b))continue;
@@ -266,6 +225,6 @@ function main(arg,print){
   for(let j=0;j<5;j++)if(!arg||arg[2]==j)print(runCell(a,b,j,sets))
  }
 }
-// Run directly for the tables; selection_rules.cjs loads the same functions with require().
+// Run directly for the seeded run of the Tables 2 and 3 simulations; random_effects.cjs and selection_rules.cjs load the same functions with require().
 if(require.main===module)main(process.argv[2],result=>console.log(JSON.stringify(result)));
-else module.exports={trials,arms,tot,A,B,ref,p0,low,hi,sizes,fit,pool,update,prep,sample,current,fast,idx,L,V,out,news,reset,rand,outer,study,inner,Phi};
+else module.exports={spectral,tail,integrate,phi,normal,F,setSeed:v=>{seed=v},trials,arms,tot,A,B,ref,p0,low,hi,sizes,fit,pool,update,prep,sample,current,fast,idx,L,V,out,news,reset,rand,outer,study,inner,Phi};
