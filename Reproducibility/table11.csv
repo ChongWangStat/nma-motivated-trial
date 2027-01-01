@@ -1,4 +1,4 @@
-rule,label,networks_simulated,networks_selected,total_n,method2,new_trial_alone,unadjusted,method1_filter_p_lt_10
+rule,label,networks_simulated,networks_selected,total_n,method2,new_trial_alone,unadjusted,method1_assuming_p_lt_10
 none,"No selection",5000,5000,30,209,206,231,
 none,"No selection",5000,5000,50,247,241,242,
 none,"No selection",5000,5000,100,257,306,249,33

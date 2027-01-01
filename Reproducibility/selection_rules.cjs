@@ -9,10 +9,10 @@
 //   Method 2 (1,000 new-trial resamples, existing network held fixed, no rule supplied),
 //   the new trial alone (two-sided Wald test), and
 //   the unadjusted analysis (new trial added to the network, selection ignored).
-// At total n = 100 we also run Method 1 with the filter p < .10 in every row (10,000 resamples),
+// At total n = 100 we also run Method 1 assuming the rule p < .10 in every row (10,000 resamples),
 // to show what happens when the assumed rule is not the rule that was used.
 // The rows "p < .10" and ".05 < p < .10" reuse the selected networks and seeds of revision.cjs,
-// so their counts equal those behind Table 2.
+// so their counts equal those of the seeded rerun in tables23.csv.
 const R = require('./revision.cjs');
 const { A, ref, p0, low, hi, sizes } = R;
 const z90 = 1.2815515655446004; // two-sided p < .20
@@ -65,7 +65,7 @@ function analyse(rule, k, j, sets) {
   return { res, inputs };
 }
 
-// Method 1 with the filter p < .10, whatever rule selected the networks.
+// Method 1 assuming the rule p < .10, whatever rule selected the networks.
 function method1AssumingLt10(rule, k, j, inputs) {
   let rej = 0;
   for (let start = 0; start < inputs.length; start += 100) {
